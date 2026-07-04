@@ -190,7 +190,7 @@ def _claude_phrase(d: Decision, message: str, model: str):
         return None
 
 
-def phrase(d: Decision, message: str, model: str = "claude-sonnet-5"):
+def phrase(d: Decision, message: str, model: str = "claude-sonnet-4-6"):
     """Returns (customer_response, staff_case_summary, phrased_by)."""
     claude_result = _claude_phrase(d, message, model)
     if claude_result:
