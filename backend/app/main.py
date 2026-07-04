@@ -16,7 +16,7 @@ from .rules import decide, _today
 
 Base.metadata.create_all(bind=engine)
 
-CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5")
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-6")
 
 app = FastAPI(title="Clinic Triage & Resolution Engine")
 
