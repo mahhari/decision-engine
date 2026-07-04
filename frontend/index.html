@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clinic Triage & Resolution Engine</title>
+<style>
+  :root {
+    --navy: #1a2b4c;
+    --navy-light: #2d4270;
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --border: #dfe4ee;
+    --text: #1c2333;
+    --muted: #67718c;
+    --green: #1e7d4b;
+    --amber: #b8720a;
+    --red: #b83232;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    background: var(--navy);
+    color: white;
+    padding: 18px 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header .sub { font-size: 12px; opacity: 0.75; }
+  .layout {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 20px;
+    padding: 24px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  .col { display: flex; flex-direction: column; gap: 20px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .card h2 {
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--navy);
+    margin: 0 0 14px 0;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  label { font-size: 12px; color: var(--muted); display: block; margin: 10px 0 4px; }
+  input, select, textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+  }
+  textarea { min-height: 80px; resize: vertical; }
+  button {
+    background: var(--navy);
+    color: white;
+    border: none;
+    padding: 9px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  button:hover { background: var(--navy-light); }
+  button.secondary { background: white; color: var(--navy); border: 1px solid var(--navy); }
+  button.small { padding: 4px 10px; font-size: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row.between { justify-content: space-between; }
+  .badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    color: white;
+  }
+  .badge.p1 { background: var(--red); }
+  .badge.p2 { background: var(--amber); }
+  .badge.p3 { background: #3a5fa8; }
+  .badge.p4, .badge.p5 { background: var(--muted); }
+  .badge.resolved { background: var(--green); }
+  .badge.escalated { background: var(--red); }
+  .result { margin-top: 16px; }
+  .result .field { margin-bottom: 10px; }
+  .result .label { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.03em; }
+  .result .value { font-size: 13.5px; margin-top: 2px; white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+  .slot { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border); margin: 3px 4px 3px 0; font-size: 12.5px; }
+  .slot.avail { background: #eaf6ee; border-color: #bfe4cb; }
+  .slot.taken { background: #f4f4f4; color: var(--muted); text-decoration: line-through; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .queue-item { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+  .toast { position: fixed; bottom: 20px; right: 20px; background: var(--navy); color: white; padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Clinic Triage &amp; Resolution Engine</h1>
+    <div class="sub">Deterministic rules + optional Claude phrasing</div>
+  </div>
+  <div class="row">
+    <button class="secondary" id="seedBtn">Load demo data</button>
+    <button class="secondary" id="refreshBtn">Refresh</button>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="col">
+    <div class="card">
+      <h2>New customer message</h2>
+      <label>Customer message</label>
+      <textarea id="msg" placeholder="e.g. I need to cancel my 11am appointment today, something came up."></textarea>
+      <div class="row">
+        <div style="flex:1">
+          <label>Customer name (optional)</label>
+          <input id="name" placeholder="e.g. Layla Hassan">
+        </div>
+        <div style="flex:1">
+          <label>Customer type (optional)</label>
+          <select id="type">
+            <option value="">Unknown</option>
+            <option value="vip">VIP</option>
+            <option value="new">New</option>
+            <option value="existing">Existing</option>
+          </select>
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button id="sendBtn">Run triage</button>
+        <span class="muted" id="engineNote"></span>
+      </div>
+
+      <div class="result" id="result" style="display:none">
+        <div class="field">
+          <span class="badge" id="rClass"></span>
+          <span class="badge" id="rPriority"></span>
+          <span class="badge" id="rResolved"></span>
+        </div>
+        <div class="field">
+          <div class="label">Customer response</div>
+          <div class="value" id="rResponse"></div>
+        </div>
+        <div class="field" id="rActionField">
+          <div class="label">Action taken</div>
+          <div class="value" id="rAction"></div>
+        </div>
+        <div class="field" id="rStaffField" style="display:none">
+          <div class="label">Staff case summary</div>
+          <div class="value" id="rStaff"></div>
+        </div>
+        <div class="field" id="rEscField" style="display:none">
+          <div class="label">Escalation reason</div>
+          <div class="value" id="rEsc"></div>
+        </div>
+        <div class="muted" id="rMeta"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row between">
+        <h2 style="border:none;margin:0;padding:0">Staff queue</h2>
+      </div>
+      <div id="queue"><div class="empty">Loading...</div></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="card">
+      <h2>Today's slots</h2>
+      <div id="slots"></div>
+      <div class="row" style="margin-top:10px">
+        <input id="newSlotTime" placeholder="HH:MM (24h)" style="width:120px">
+        <button class="small secondary" id="addSlotBtn">Add slot</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Refund approval limit</h2>
+      <div class="row">
+        <input id="refundLimit" type="number" step="0.01" style="width:120px">
+        <span>BHD</span>
+        <button class="small secondary" id="saveLimitBtn">Save</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>VIP list</h2>
+      <div id="vips"></div>
+      <div class="row" style="margin-top:10px">
+        <input id="newVipName" placeholder="Full name">
+        <button class="small secondary" id="addVipBtn">Add</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Pricing knowledge base</h2>
+      <table>
+        <thead><tr><th>Service</th><th>Price (BHD)</th><th>Follow-up?</th><th></th></tr></thead>
+        <tbody id="pricingRows"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let toastTimer;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function loadState() {
+  const state = await api('/api/state');
+
+  const slotsDiv = $('slots');
+  slotsDiv.innerHTML = '';
+  if (state.slots.length === 0) slotsDiv.innerHTML = '<div class="empty">No slots configured for today.</div>';
+  state.slots.forEach(s => {
+    const el = document.createElement('span');
+    el.className = 'slot ' + (s.available ? 'avail' : 'taken');
+    el.textContent = s.time + (s.booked_for ? ` (${s.booked_for})` : '');
+    slotsDiv.appendChild(el);
+  });
+
+  $('refundLimit').value = state.refund_limit_bhd;
+
+  const vipsDiv = $('vips');
+  vipsDiv.innerHTML = '';
+  state.vips.forEach(v => {
+    const row = document.createElement('div');
+    row.className = 'row between';
+    row.style.marginBottom = '4px';
+    row.innerHTML = `<span>${v.name}</span>`;
+    const del = document.createElement('button');
+    del.className = 'small secondary';
+    del.textContent = 'Remove';
+    del.onclick = async () => { await api(`/api/vips/${v.id}`, {method:'DELETE'}); loadState(); };
+    row.appendChild(del);
+    vipsDiv.appendChild(row);
+  });
+
+  const rows = $('pricingRows');
+  rows.innerHTML = '';
+  state.pricing.forEach(p => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${p.service_name}</td><td>${p.price_bhd.toFixed(2)}</td><td>${p.includes_followup ? 'Yes' : 'No'}</td><td></td>`;
+    const del = document.createElement('button');
+    del.className = 'small secondary';
+    del.textContent = 'Remove';
+    del.onclick = async () => { await api(`/api/pricing/${p.id}`, {method:'DELETE'}); loadState(); };
+    tr.lastChild.appendChild(del);
+    rows.appendChild(tr);
+  });
+}
+
+async function loadQueue() {
+  const cases = await api('/api/cases?status=open');
+  const q = $('queue');
+  q.innerHTML = '';
+  if (cases.length === 0) {
+    q.innerHTML = '<div class="empty">Nothing waiting on staff right now.</div>';
+    return;
+  }
+  cases.forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'queue-item';
+    div.innerHTML = `
+      <div class="row between">
+        <div>
+          <span class="badge p${c.priority}">P${c.priority}</span>
+          <strong>${c.classification.replace(/_/g,' ')}</strong>
+          ${c.customer_name ? ' — ' + c.customer_name : ''}
+        </div>
+      </div>
+      <div class="muted" style="margin:6px 0">"${c.customer_message}"</div>
+      <div style="font-size:13px;margin-bottom:6px">${c.staff_case_summary || ''}</div>
+    `;
+    const resolveBtn = document.createElement('button');
+    resolveBtn.className = 'small';
+    resolveBtn.textContent = 'Mark resolved';
+    resolveBtn.onclick = async () => { await api(`/api/cases/${c.id}/resolve`, {method:'POST'}); loadQueue(); };
+    div.appendChild(resolveBtn);
+    q.appendChild(div);
+  });
+}
+
+$('sendBtn').onclick = async () => {
+  const body = {
+    customer_message: $('msg').value.trim(),
+    customer_name: $('name').value.trim() || null,
+    customer_type: $('type').value || null,
+  };
+  if (!body.customer_message) { toast('Enter a message first'); return; }
+  $('sendBtn').disabled = true;
+  try {
+    const r = await api('/api/triage', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+    });
+    $('result').style.display = 'block';
+    $('rClass').textContent = r.classification.replace(/_/g,' ');
+    $('rClass').className = 'badge p' + r.priority;
+    $('rPriority').textContent = 'Priority ' + r.priority;
+    $('rPriority').className = 'badge p' + r.priority;
+    $('rResolved').textContent = r.resolved_by_ai ? 'Resolved by AI' : 'Escalated to staff';
+    $('rResolved').className = 'badge ' + (r.resolved_by_ai ? 'resolved' : 'escalated');
+    $('rResponse').textContent = r.customer_response;
+    $('rActionField').style.display = r.action_taken ? 'block' : 'none';
+    $('rAction').textContent = r.action_taken || '';
+    $('rStaffField').style.display = r.staff_case_summary ? 'block' : 'none';
+    $('rStaff').textContent = r.staff_case_summary || '';
+    $('rEscField').style.display = r.escalation_reason ? 'block' : 'none';
+    $('rEsc').textContent = r.escalation_reason || '';
+    $('rMeta').textContent = `Case #${r.case_id} · phrased by ${r.phrased_by}`;
+    loadQueue();
+    loadState();
+  } catch (e) {
+    toast('Error: ' + e.message);
+  } finally {
+    $('sendBtn').disabled = false;
+  }
+};
+
+$('seedBtn').onclick = async () => {
+  await api('/api/seed-demo', {method:'POST'});
+  toast('Demo data loaded');
+  loadState(); loadQueue();
+};
+$('refreshBtn').onclick = () => { loadState(); loadQueue(); };
+$('saveLimitBtn').onclick = async () => {
+  await api('/api/state/refund-limit', {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({refund_limit_bhd: parseFloat($('refundLimit').value)})});
+  toast('Refund limit saved');
+};
+$('addVipBtn').onclick = async () => {
+  const name = $('newVipName').value.trim();
+  if (!name) return;
+  await api('/api/vips', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})});
+  $('newVipName').value = '';
+  loadState();
+};
+$('addSlotBtn').onclick = async () => {
+  const time = $('newSlotTime').value.trim();
+  if (!time) return;
+  const today = new Date().toISOString().slice(0,10);
+  await api('/api/slots', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({date: today, time_str: time, is_available: true})});
+  $('newSlotTime').value = '';
+  loadState();
+};
+
+(async function init() {
+  try {
+    const state = await api('/api/state');
+    if (state.vips.length === 0 && state.pricing.length === 0 && state.slots.length === 0) {
+      $('engineNote').textContent = 'No clinic data yet — click "Load demo data" to get started.';
+    }
+  } catch (e) {}
+  loadState();
+  loadQueue();
+})();
+</script>
+
+</body>
+</html>
