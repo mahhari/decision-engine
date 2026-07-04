@@ -108,7 +108,7 @@ def classify_with_claude(message: str, model: str) -> str | None:
         return None
 
 
-def classify(message: str, model: str = "claude-sonnet-5") -> tuple[str, str]:
+def classify(message: str, model: str = "claude-sonnet-4-6") -> tuple[str, str]:
     """Returns (classification, source) where source is 'claude' or 'fallback'."""
     claude_label = classify_with_claude(message, model)
     if claude_label:
